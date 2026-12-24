@@ -1,0 +1,1 @@
+SPRICE validated source bundle. Concatenate part-*.b64 in lexical order, base64-decode, then extract as xz tar.
