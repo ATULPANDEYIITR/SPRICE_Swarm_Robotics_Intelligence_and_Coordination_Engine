@@ -1,0 +1,64 @@
+import json
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from sprice.api import make_handler
+from sprice.engine import create_demo_engine
+
+
+class ApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(create_demo_engine()))
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=2)
+
+    def test_health_and_dashboard_are_available(self):
+        with urlopen(f"{self.base}/api/health", timeout=2) as response:
+            self.assertEqual(json.loads(response.read())["status"], "ok")
+            self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+        with urlopen(self.base, timeout=2) as response:
+            self.assertIn(b"SPRICE", response.read())
+
+    def test_step_endpoint_advances_simulation(self):
+        request = Request(f"{self.base}/api/step", data=b'{"steps":2}', headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=2) as response:
+            result = json.loads(response.read())
+        self.assertEqual(result["tick"], 2)
+
+    def test_invalid_step_returns_bad_request(self):
+        request = Request(f"{self.base}/api/step", data=b'{"steps":101}', headers={"Content-Type": "application/json"}, method="POST")
+        with self.assertRaises(HTTPError) as raised:
+            urlopen(request, timeout=2)
+        self.assertEqual(raised.exception.code, 400)
+
+    def test_task_creation_rejects_invalid_coordinates(self):
+        request = Request(f"{self.base}/api/tasks", data=b'{"id":"OUT","x":999,"y":5}', headers={"Content-Type": "application/json"}, method="POST")
+        with self.assertRaises(HTTPError) as raised:
+            urlopen(request, timeout=2)
+        self.assertEqual(raised.exception.code, 400)
+
+    def test_task_creation_and_reset(self):
+        request = Request(f"{self.base}/api/tasks", data=b'{"id":"T-NEW","x":10,"y":5,"priority":8}', headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=2) as response:
+            result = json.loads(response.read())
+            self.assertEqual(response.status, 201)
+        self.assertEqual(result["task"]["id"], "T-NEW")
+        request = Request(f"{self.base}/api/reset", data=b"", method="POST")
+        with urlopen(request, timeout=2) as response:
+            reset = json.loads(response.read())
+        self.assertEqual(reset["tick"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

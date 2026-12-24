@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090d18">
+  <meta name="description" content="SPRICE swarm robotics coordination simulator and live operations dashboard.">
+  <title>SPRICE | Swarm Operations</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="SPRICE home">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="brand-copy"><strong>SPRICE</strong><small>SWARM INTELLIGENCE</small></span>
+      </a>
+      <div class="topbar-center"><span class="eyebrow">OPERATIONS CONTROL</span><span class="topbar-title">Mission overview</span></div>
+      <div class="topbar-actions">
+        <span id="connection" class="connection"><span class="status-dot"></span><span>Connecting</span></span>
+        <span class="environment-label">SIMULATION <span>●</span></span>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <section class="page-heading">
+        <div>
+          <p class="eyebrow">FLEET INTELLIGENCE / LIVE SESSION</p>
+          <h1>Swarm operations</h1>
+          <p class="page-subtitle">Coordinate autonomous agents, monitor mission progress, and inspect the shared environment.</p>
+        </div>
+        <div class="session-card"><span class="session-icon" aria-hidden="true">⌁</span><div><small>SIMULATION TICK</small><strong id="tick-value">0000</strong></div></div>
+      </section>
+
+      <section class="metric-grid" aria-label="Fleet metrics">
+        <article class="metric-card"><div class="metric-top"><span class="metric-label">Fleet size</span><span class="metric-icon">◈</span></div><strong id="robot-count" class="metric-value">—</strong><span class="metric-foot">Registered autonomous units</span></article>
+        <article class="metric-card"><div class="metric-top"><span class="metric-label">Active robots</span><span class="metric-icon active-icon">⌁</span></div><strong id="active-count" class="metric-value">—</strong><span class="metric-foot">Currently navigating</span></article>
+        <article class="metric-card"><div class="metric-top"><span class="metric-label">Queued missions</span><span class="metric-icon task-icon">◇</span></div><strong id="pending-count" class="metric-value">—</strong><span class="metric-foot">Awaiting completion</span></article>
+        <article class="metric-card"><div class="metric-top"><span class="metric-label">Average battery</span><span class="metric-icon battery-icon">▰</span></div><strong id="battery-value" class="metric-value">—</strong><span class="metric-foot">Fleet energy reserve</span><div class="metric-progress"><span id="battery-bar"></span></div></article>
+      </section>
+
+      <section class="workspace-grid">
+        <article class="panel map-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">SHARED ENVIRONMENT</p><h2>Live arena</h2><p class="panel-subtitle">Grid-based navigation · four-connected movement</p></div>
+            <span class="live-badge"><span></span> LIVE MAP</span>
+          </div>
+          <div class="map-toolbar"><div class="map-legend"><span><i class="legend-robot"></i> Robot</span><span><i class="legend-task"></i> Mission</span><span><i class="legend-obstacle"></i> Obstacle</span></div><span id="map-size" class="map-size">— × — GRID</span></div>
+          <div class="map-viewport"><svg id="arena" role="img" aria-label="Live robot fleet and mission map" viewBox="0 0 832 520" preserveAspectRatio="xMidYMid meet"><text x="50%" y="50%" text-anchor="middle" fill="#8c9ab4">Loading arena…</text></svg></div>
+          <div class="map-footer"><span><span class="pulse-dot"></span> Updates automatically</span><span>Paths are planned around static obstacles</span></div>
+        </article>
+
+        <aside class="panel control-panel" aria-labelledby="control-title">
+          <div class="panel-heading compact"><div><p class="eyebrow">MISSION CONTROL</p><h2 id="control-title">Simulation controls</h2></div><span class="control-symbol">⌘</span></div>
+          <div class="control-status"><span class="control-status-label">ENGINE STATUS</span><strong><i></i> Operational</strong></div>
+          <div class="control-buttons"><button id="run-button" class="button button-primary" type="button"><span aria-hidden="true">▶</span> Run simulation</button><div class="button-row"><button id="step-button" class="button button-secondary" type="button">Step × 1</button><button id="step-ten-button" class="button button-secondary" type="button">Step × 10</button></div><button id="reset-button" class="button button-quiet" type="button">↺ <span>Reset scenario</span></button></div>
+          <div class="control-divider"></div>
+          <form id="task-form" class="mission-form">
+            <div class="form-heading"><div><p class="eyebrow">TASK DISPATCH</p><h3>Create mission</h3></div><span class="form-plus">＋</span></div>
+            <label for="task-id">Mission identifier</label><input id="task-id" name="id" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" placeholder="e.g. T-205" required>
+            <div class="form-two"><div><label for="task-x">Target X</label><input id="task-x" name="x" type="number" min="0" max="99" value="10" required></div><div><label for="task-y">Target Y</label><input id="task-y" name="y" type="number" min="0" max="99" value="5" required></div></div>
+            <div class="form-two"><div><label for="task-priority">Priority</label><select id="task-priority" name="priority"><option value="3">Low · 3</option><option value="5" selected>Normal · 5</option><option value="8">High · 8</option><option value="10">Critical · 10</option></select></div><div><label for="task-payload">Payload</label><input id="task-payload" name="payload" type="number" min="0.01" max="1000" step="0.1" value="1" required></div></div>
+            <button class="button button-dispatch" type="submit">＋ Dispatch mission</button>
+            <p class="form-hint">The allocator selects a capable robot with a safe route and sufficient energy.</p>
+          </form>
+        </aside>
+      </section>
+
+      <section class="detail-grid">
+        <article class="panel detail-panel"><div class="panel-heading compact"><div><p class="eyebrow">AUTONOMOUS UNITS</p><h2>Fleet status</h2></div><span id="fleet-count-label" class="count-label">0 UNITS</span></div><div id="robot-list" class="robot-list"><p class="empty-state">Waiting for fleet telemetry…</p></div></article>
+        <article class="panel detail-panel"><div class="panel-heading compact"><div><p class="eyebrow">WORK QUEUE</p><h2>Mission queue</h2></div><span id="task-count-label" class="count-label">0 MISSIONS</span></div><div id="task-list" class="task-list"><p class="empty-state">No mission data available.</p></div></article>
+        <article class="panel detail-panel event-panel"><div class="panel-heading compact"><div><p class="eyebrow">SYSTEM TELEMETRY</p><h2>Activity stream</h2></div><span class="stream-indicator"><i></i> STREAMING</span></div><ol id="event-list" class="event-list"><li class="empty-state">Waiting for system events…</li></ol></article>
+      </section>
+      <footer class="footer"><span>SPRICE <b>v0.1.0</b> · Deterministic simulation environment</span><span>Local-first · No external telemetry</span></footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
