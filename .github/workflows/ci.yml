@@ -55,3 +55,12 @@ jobs:
         run: cmake --build build --parallel
       - name: Run C++ tests
         run: ctest --test-dir build --output-on-failure
+
+  container:
+    name: Docker image build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Build runtime image
+        run: docker build --pull --tag sprice:ci .
