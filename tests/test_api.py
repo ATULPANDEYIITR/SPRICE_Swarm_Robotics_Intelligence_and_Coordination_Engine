@@ -77,6 +77,26 @@ class ApiTests(unittest.TestCase):
             urlopen(f"{self.base}/api/events?limit=101", timeout=2)
         self.assertEqual(raised.exception.code, 400)
 
+    def test_task_cancellation_endpoint_returns_updated_state(self):
+        create = Request(
+            f"{self.base}/api/tasks",
+            data=b'{"id":"T-API-CANCEL","x":10,"y":5}',
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(create, timeout=2) as response:
+            self.assertEqual(response.status, 201)
+        cancel = Request(f"{self.base}/api/tasks/T-API-CANCEL/cancel", data=b"", method="POST")
+        with urlopen(cancel, timeout=2) as response:
+            result = json.loads(response.read())
+        self.assertEqual(result["task"]["status"], "cancelled")
+
+    def test_cancelling_unknown_task_returns_not_found(self):
+        request = Request(f"{self.base}/api/tasks/NO-SUCH-TASK/cancel", data=b"", method="POST")
+        with self.assertRaises(HTTPError) as raised:
+            urlopen(request, timeout=2)
+        self.assertEqual(raised.exception.code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -7,7 +7,7 @@ import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from .analytics import build_analytics
 from .engine import SwarmEngine
@@ -109,6 +109,15 @@ def make_handler(engine: SwarmEngine, web_directory: Path | None = None) -> type
         def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
             path = urlsplit(self.path).path
             try:
+                segments = [unquote(segment) for segment in path.split("/") if segment]
+                if len(segments) == 4 and segments[0:2] == ["api", "tasks"] and segments[3] == "cancel":
+                    try:
+                        task = engine.cancel_task(segments[2])
+                    except LookupError as exc:
+                        self._json(404, {"error": str(exc)})
+                        return
+                    self._json(200, {"task": task, "state": engine.snapshot()})
+                    return
                 if path == "/api/step":
                     data = self._read_json()
                     steps = data.get("steps", 1)

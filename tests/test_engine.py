@@ -66,6 +66,41 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(snapshot["metrics"]["robot_count"], 3)
         self.assertEqual(snapshot["metrics"]["pending_tasks"], 4)
 
+    def test_cancelling_pending_task_is_terminal_and_emits_event(self):
+        engine = SwarmEngine(5, 5, obstacles=())
+        engine.add_task(Task("T-CANCEL", Position(4, 4)))
+        cancelled = engine.cancel_task("T-CANCEL")
+        self.assertEqual(cancelled["status"], TaskStatus.CANCELLED.value)
+        self.assertEqual(engine.recent_events(1)[0]["type"], "task_cancelled")
+        with self.assertRaises(ValueError):
+            engine.cancel_task("T-CANCEL")
+
+    def test_cancelling_assigned_task_releases_robot(self):
+        engine = SwarmEngine(6, 6, obstacles=())
+        engine.add_robot(Robot("R-CANCEL", Position(0, 0)))
+        engine.add_task(Task("T-ASSIGNED", Position(5, 5)))
+        engine.step()
+        self.assertEqual(engine.tasks["T-ASSIGNED"].status, TaskStatus.ASSIGNED)
+        result = engine.cancel_task("T-ASSIGNED")
+        self.assertEqual(result["status"], TaskStatus.CANCELLED.value)
+        self.assertEqual(engine.robots["R-CANCEL"].status, RobotStatus.IDLE)
+        self.assertIsNone(engine.robots["R-CANCEL"].current_task_id)
+        self.assertEqual(engine.robots["R-CANCEL"].path, [])
+
+    def test_completed_task_cannot_be_cancelled(self):
+        engine = SwarmEngine(3, 3, obstacles=())
+        engine.add_robot(Robot("R-DONE", Position(1, 1)))
+        engine.add_task(Task("T-DONE", Position(1, 1)))
+        engine.step()
+        self.assertEqual(engine.tasks["T-DONE"].status, TaskStatus.COMPLETED)
+        with self.assertRaises(ValueError):
+            engine.cancel_task("T-DONE")
+
+    def test_missing_task_cancellation_raises_lookup_error(self):
+        engine = SwarmEngine(3, 3, obstacles=())
+        with self.assertRaises(LookupError):
+            engine.cancel_task("UNKNOWN")
+
 
 if __name__ == "__main__":
     unittest.main()
