@@ -70,13 +70,49 @@ class SwarmEngine:
                 raise ValueError(f"task '{task.id}' already exists.")
             if not self._in_bounds(task.position) or task.position in self.obstacles:
                 raise ValueError("task position must be a free cell inside the grid.")
-            if any(existing.position == task.position for existing in self.tasks.values() if existing.status != TaskStatus.COMPLETED):
+            if any(
+                existing.position == task.position
+                and existing.status not in (TaskStatus.COMPLETED, TaskStatus.CANCELLED)
+                for existing in self.tasks.values()
+            ):
                 raise ValueError("an active task already exists at that cell.")
             self.tasks[task.id] = task
             self._event("task_created", f"Task {task.id} entered the queue.")
 
+    def cancel_task(self, task_id: str) -> dict[str, object]:
+        """Cancel a pending or assigned task and release its robot atomically."""
+        with self._lock:
+            task = self.tasks.get(task_id)
+            if task is None:
+                raise LookupError(f"task '{task_id}' was not found.")
+            if task.status in (TaskStatus.COMPLETED, TaskStatus.CANCELLED):
+                raise ValueError(f"task '{task_id}' is already in a terminal state.")
+
+            if task.assigned_robot_id is not None:
+                robot = self.robots.get(task.assigned_robot_id)
+                if robot is not None and robot.current_task_id == task.id:
+                    robot.current_task_id = None
+                    robot.path.clear()
+                    robot.status = (
+                        RobotStatus.LOW_BATTERY
+                        if robot.battery_percent <= self.reserve_battery
+                        else RobotStatus.IDLE
+                    )
+
+            task.status = TaskStatus.CANCELLED
+            task.assigned_robot_id = None
+            self._event("task_cancelled", f"Task {task.id} was cancelled.")
+            return task.as_dict()
+
     def _event(self, kind: str, message: str) -> None:
         self._events.append({"tick": self.tick, "type": kind, "message": message})
+
+    def recent_events(self, limit: int = 20) -> list[dict[str, object]]:
+        """Return the newest bounded event window in chronological order."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("limit must be an integer between 1 and 100.")
+        with self._lock:
+            return list(self._events)[-limit:]
 
     def _assign(self) -> None:
         assignments = allocate_tasks(

@@ -21,6 +21,7 @@ class TaskStatus(StrEnum):
     PENDING = "pending"
     ASSIGNED = "assigned"
     COMPLETED = "completed"
+    CANCELLED = "cancelled"
 
 
 def validate_identifier(value: str, field_name: str = "id") -> str:
