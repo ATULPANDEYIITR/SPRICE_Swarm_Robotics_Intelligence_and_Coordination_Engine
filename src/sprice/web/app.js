@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { snapshot: null, busy: false, playing: false, timer: null, toastTimer: null };
+const state = { snapshot: null, busy: false, analyticsBusy: false, playing: false, timer: null, toastTimer: null };
 const svgNS = "http://www.w3.org/2000/svg";
 
 async function request(path, options = {}) {
@@ -64,7 +64,7 @@ function renderMap(snapshot) {
   snapshot.tasks.forEach((task) => {
     const cx = margin + task.position.x * cell + cell / 2;
     const cy = margin + task.position.y * cell + cell / 2;
-    const colorClass = task.status === "completed" ? "task-completed" : task.status === "assigned" ? "task-assigned" : "task-pending";
+    const colorClass = task.status === "completed" ? "task-completed" : task.status === "assigned" ? "task-assigned" : task.status === "cancelled" ? "task-cancelled" : "task-pending";
     const group = svgElement("g", { "aria-label": `Mission ${task.id}: ${task.status}` });
     group.append(svgElement("path", { d: `M ${cx} ${cy - 9} L ${cx + 9} ${cy} L ${cx} ${cy + 9} L ${cx - 9} ${cy} Z`, class: colorClass }));
     const label = svgElement("text", { x: cx, y: cy + 21, class: "task-label" });
@@ -130,6 +130,20 @@ function renderRobots(robots) {
   });
 }
 
+async function cancelTask(taskId) {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    const result = await request(`/api/tasks/${encodeURIComponent(taskId)}/cancel`, { method: "POST" });
+    render(result.state);
+    showToast(`Mission ${taskId} cancelled.`);
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    state.busy = false;
+  }
+}
+
 function renderTasks(tasks) {
   const container = $("task-list");
   $("task-count-label").textContent = `${tasks.length} MISSIONS`;
@@ -155,6 +169,15 @@ function renderTasks(tasks) {
     status.className = `state-chip ${task.status}`;
     status.textContent = task.status;
     row.append(marker, info, status);
+    if (task.status === "pending" || task.status === "assigned") {
+      const cancel = document.createElement("button");
+      cancel.className = "task-cancel";
+      cancel.type = "button";
+      cancel.textContent = "Cancel";
+      cancel.setAttribute("aria-label", `Cancel mission ${task.id}`);
+      cancel.addEventListener("click", () => { void cancelTask(task.id); });
+      row.append(cancel);
+    }
     container.append(row);
   });
 }
@@ -182,6 +205,35 @@ function renderEvents(events) {
   });
 }
 
+function renderAnalytics(analytics) {
+  const fleet = analytics.fleet;
+  const missions = analytics.missions;
+  $("utilization-value").textContent = `${fleet.utilization_percent}%`;
+  $("utilization-bar").style.width = `${fleet.utilization_percent}%`;
+  $("utilization-detail").textContent = `${fleet.active_robots} active · ${fleet.idle_robots} idle · ${fleet.robot_count} total`;
+  $("completion-value").textContent = `${missions.completion_percent}%`;
+  $("completion-bar").style.width = `${missions.completion_percent}%`;
+  $("completion-detail").textContent = `${missions.completed} completed · ${missions.pending + missions.assigned} open · ${missions.total} total`;
+  const battery = fleet.battery_bands;
+  $("battery-health-value").textContent = `${battery.critical} / ${battery.low} / ${battery.normal}`;
+  $("battery-health-detail").textContent = "Critical / low / normal units";
+  const priority = missions.priority_bands;
+  $("priority-value").textContent = `${priority.critical} / ${priority.high}`;
+  $("priority-detail").textContent = `${priority.normal} normal · ${priority.low} low priority missions`;
+}
+
+async function refreshAnalytics() {
+  if (state.analyticsBusy) return;
+  state.analyticsBusy = true;
+  try {
+    renderAnalytics(await request("/api/analytics"));
+  } catch (error) {
+    $("utilization-detail").textContent = "Analytics temporarily unavailable";
+  } finally {
+    state.analyticsBusy = false;
+  }
+}
+
 function render(snapshot) {
   state.snapshot = snapshot;
   $("tick-value").textContent = String(snapshot.tick).padStart(4, "0");
@@ -194,6 +246,7 @@ function render(snapshot) {
   renderRobots(snapshot.robots);
   renderTasks(snapshot.tasks);
   renderEvents(snapshot.recent_events);
+  void refreshAnalytics();
   setConnection(true);
 }
 
