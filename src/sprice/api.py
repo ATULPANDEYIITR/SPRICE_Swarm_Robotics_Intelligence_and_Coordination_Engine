@@ -7,8 +7,9 @@ import mimetypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
+from .analytics import build_analytics
 from .engine import SwarmEngine
 from .models import Position, Robot, Task
 
@@ -66,12 +67,27 @@ def make_handler(engine: SwarmEngine, web_directory: Path | None = None) -> type
             return value
 
         def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
-            path = urlsplit(self.path).path
+            parsed = urlsplit(self.path)
+            path = parsed.path
             if path == "/api/health":
                 self._json(200, {"status": "ok", "service": "sprice", "version": "0.1.0"})
                 return
             if path == "/api/state":
                 self._json(200, engine.snapshot())
+                return
+            if path == "/api/analytics":
+                self._json(200, build_analytics(engine.snapshot()))
+                return
+            if path == "/api/events":
+                try:
+                    query = parse_qs(parsed.query, keep_blank_values=True)
+                    raw_limit = query.get("limit", ["20"])
+                    if len(raw_limit) != 1:
+                        raise ValueError("limit must be supplied at most once.")
+                    limit = int(raw_limit[0])
+                    self._json(200, {"events": engine.recent_events(limit), "limit": limit})
+                except (TypeError, ValueError) as exc:
+                    self._json(400, {"error": str(exc) or "limit must be an integer between 1 and 100."})
                 return
             asset = allowed_assets.get(path)
             if asset is None:

@@ -59,6 +59,24 @@ class ApiTests(unittest.TestCase):
             reset = json.loads(response.read())
         self.assertEqual(reset["tick"], 0)
 
+    def test_analytics_endpoint_returns_versioned_metrics(self):
+        with urlopen(f"{self.base}/api/analytics", timeout=2) as response:
+            result = json.loads(response.read())
+        self.assertEqual(result["schema_version"], 1)
+        self.assertIn("utilization_percent", result["fleet"])
+        self.assertIn("completion_percent", result["missions"])
+
+    def test_event_feed_supports_a_bounded_limit(self):
+        with urlopen(f"{self.base}/api/events?limit=1", timeout=2) as response:
+            result = json.loads(response.read())
+        self.assertLessEqual(len(result["events"]), 1)
+        self.assertEqual(result["limit"], 1)
+
+    def test_event_feed_rejects_invalid_limit(self):
+        with self.assertRaises(HTTPError) as raised:
+            urlopen(f"{self.base}/api/events?limit=101", timeout=2)
+        self.assertEqual(raised.exception.code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()
