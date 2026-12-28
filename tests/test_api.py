@@ -97,6 +97,29 @@ class ApiTests(unittest.TestCase):
             urlopen(request, timeout=2)
         self.assertEqual(raised.exception.code, 404)
 
+    def test_json_endpoint_rejects_non_json_content_type(self):
+        request = Request(
+            f"{self.base}/api/step",
+            data=b'{"steps":1}',
+            headers={"Content-Type": "text/plain"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as raised:
+            urlopen(request, timeout=2)
+        self.assertEqual(raised.exception.code, 400)
+
+    def test_json_endpoint_rejects_oversized_body(self):
+        body = b'{"padding":"' + (b"x" * 8_200) + b'"}'
+        request = Request(
+            f"{self.base}/api/tasks",
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as raised:
+            urlopen(request, timeout=2)
+        self.assertEqual(raised.exception.code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()
